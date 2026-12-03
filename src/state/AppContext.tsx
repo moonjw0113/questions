@@ -9,7 +9,13 @@ import {
   type ReactNode,
 } from 'react';
 import type { User } from '@supabase/supabase-js';
-import { type AppData, type Attempt, type AttemptInput, type StudySession } from '../domain/types';
+import {
+  type AppData,
+  type Attempt,
+  type AttemptInput,
+  type QuestionEntry,
+  type StudySession,
+} from '../domain/types';
 import { DemoRepository, SupabaseRepository, type Repository } from '../data/repository';
 import { optimisticAttempt, queueSessionSaves } from './saveQueue';
 import { configured, supabase } from '../data/supabase';
@@ -26,11 +32,14 @@ interface AppContextValue {
   advanceSession: (session: StudySession, previous: StudySession) => Promise<boolean>;
   /** 답안 채점 결과를 바로 반영하고 저장은 뒤에서 한다. */
   recordAnswer: (session: StudySession, input: AttemptInput) => Promise<boolean>;
+  /** 즐겨찾기·수정 예정 표시를 화면에 바로 반영하고 저장은 뒤에서 한다. 실패하면 되돌린다. */
+  markQuestion: (id: string, changes: QuestionMark, success?: string) => Promise<boolean>;
   refresh: () => Promise<void>;
   enterDemo: () => void;
   leaveDemo: () => void;
   notify: (text: string, error?: boolean) => void;
 }
+type QuestionMark = Partial<Pick<QuestionEntry, 'favorite' | 'report'>>;
 export const Context = createContext<AppContextValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null),
@@ -205,6 +214,39 @@ export function AppProvider({ children }: { children: ReactNode }) {
     },
     [repo, notify, data],
   );
+  const markQuestion = useCallback(
+    async (id: string, changes: QuestionMark, success?: string) => {
+      // 서버 응답이나 전체 다시 불러오기를 기다리지 않는다. 진행 중인 다시 불러오기는 옛 값이라 버린다.
+      generation.current++;
+      const entry = data?.entries.find((e) => e.id === id);
+      const before: QuestionMark = {};
+      for (const key of Object.keys(changes) as (keyof QuestionMark)[])
+        Object.assign(before, { [key]: entry?.[key] });
+      const apply = (values: QuestionMark) =>
+        setData(
+          (current) =>
+            current && {
+              ...current,
+              entries: current.entries.map((e) => (e.id === id ? { ...e, ...values } : e)),
+            },
+        );
+      apply(changes);
+      if (success) notify(success);
+      try {
+        await repo.updateQuestion(id, changes);
+        return true;
+      } catch (e) {
+        generation.current++;
+        apply(before);
+        notify(
+          `표시를 저장하지 못했어요. 다시 시도해 주세요. (${e instanceof Error ? e.message : String(e)})`,
+          true,
+        );
+        return false;
+      }
+    },
+    [repo, notify, data],
+  );
   return (
     <Context.Provider
       value={{
@@ -218,6 +260,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         perform,
         advanceSession,
         recordAnswer,
+        markQuestion,
         refresh,
         enterDemo: () => setDemo(true),
         leaveDemo: () => setDemo(false),

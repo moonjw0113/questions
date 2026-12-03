@@ -89,6 +89,7 @@ function QuestionPlayer({
     perform,
     advanceSession,
     recordAnswer,
+    markQuestion,
     busy,
     demo,
     user,
@@ -264,10 +265,12 @@ function QuestionPlayer({
       return;
     }
     setReportText('');
-    void perform(
-      (r) => r.updateQuestion(q.id, { report: FLAG_DEFAULT }),
+    setReport(true);
+    void markQuestion(
+      q.id,
+      { report: FLAG_DEFAULT },
       '수정·삭제 예정으로 표시했어요. 문제은행에서 모아 볼 수 있어요.',
-    ).then((ok) => ok && setReport(true));
+    );
   }
   async function correctManually() {
     if (!attempt) return;
@@ -318,11 +321,9 @@ function QuestionPlayer({
               aria-label="즐겨찾기"
               disabled={busy}
               onClick={() =>
-                void perform((r) =>
-                  r.updateQuestion(q.id, {
-                    favorite: !d!.entries.find((e) => e.id === q.id)?.favorite,
-                  }),
-                )
+                void markQuestion(q.id, {
+                  favorite: !d!.entries.find((e) => e.id === q.id)?.favorite,
+                })
               }
             >
               <Star size={19} />
@@ -389,12 +390,12 @@ function QuestionPlayer({
             className="report-form"
             onSubmit={(e) => {
               e.preventDefault();
-              void perform(
-                (r) => r.updateQuestion(q.id, { report: reportText.trim() || FLAG_DEFAULT }),
+              setReport(false);
+              void markQuestion(
+                q.id,
+                { report: reportText.trim() || FLAG_DEFAULT },
                 '메모를 저장했어요.',
-              ).then((ok) => {
-                if (ok) setReport(false);
-              });
+              );
             }}
           >
             <input
@@ -414,12 +415,10 @@ function QuestionPlayer({
               type="button"
               className="text-link"
               disabled={busy}
-              onClick={() =>
-                void perform(
-                  (r) => r.updateQuestion(q.id, { report: '' }),
-                  '수정·삭제 예정 표시를 해제했어요.',
-                ).then((ok) => ok && setReport(false))
-              }
+              onClick={() => {
+                setReport(false);
+                void markQuestion(q.id, { report: '' }, '수정·삭제 예정 표시를 해제했어요.');
+              }}
             >
               표시 해제
             </button>
