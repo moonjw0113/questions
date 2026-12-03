@@ -57,6 +57,22 @@ describe('세션 저장 대기열', () => {
     expect(saved).toMatchObject({ index: 1, revision: 3 });
     expect((await base.load()).attempts.filter((a) => a.sessionId === session.id)).toHaveLength(1);
   });
+  it('즐겨찾기·수정 예정 표시도 같은 줄로 보내 누른 순서대로 저장한다', async () => {
+    const { base, queued, session, idleCount } = await setup();
+    const id = session.queue[0].id;
+    // 표시 → 메모 → 해제를 기다리지 않고 연달아 누른다.
+    const jobs = [
+      queued.repo.commitSession(session),
+      queued.repo.updateQuestion(id, { report: '표시' }),
+      queued.repo.updateQuestion(id, { report: '메모', favorite: true }),
+      queued.repo.updateQuestion(id, { report: '' }),
+    ];
+    expect(queued.pending()).toBe(4);
+    await Promise.all(jobs);
+    expect(idleCount()).toBe(1);
+    const entry = (await base.load()).entries.find((e) => e.id === id)!;
+    expect(entry).toMatchObject({ report: '', favorite: true });
+  });
   it('저장 하나가 실패해도 뒤 저장은 이어진다', async () => {
     const { base, queued, session } = await setup();
     await queued.repo.commitSession(session);
