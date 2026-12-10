@@ -283,6 +283,33 @@ function QuestionPlayer({
           .map((id) => q.options.find((o) => o.id === id)!)
           .filter(Boolean)
       : [];
+  // 객관식은 키보드로 바로 고른다: 1~9(숫자패드 포함) 또는 A~I. 한글 입력 상태여도 같은 키로 동작한다.
+  // 학습·복습은 고르는 즉시 채점되고, 실전 시험은 고른 뒤 Enter로 다음 문제로 간다.
+  useEffect(() => {
+    if (q.type !== 'multiple_choice') return;
+    const press = (e: KeyboardEvent) => {
+      if (e.ctrlKey || e.metaKey || e.altKey || e.repeat || e.isComposing) return;
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('input, textarea, select, [contenteditable="true"]')) return;
+      if (e.key === 'Enter' && s.mode === 'exam' && !target?.closest('button, a, summary')) {
+        if (s.index < s.queue.length - 1 && !busy) {
+          e.preventDefault();
+          void next();
+        }
+        return;
+      }
+      const match = /^(?:Digit|Numpad)([1-9])$/.exec(e.code) || /^Key([A-I])$/.exec(e.code);
+      if (!match) return;
+      const index = /\d/.test(match[1]) ? Number(match[1]) - 1 : match[1].charCodeAt(0) - 65;
+      const option = choices[index];
+      if (!option || graded || busy || submitting) return;
+      e.preventDefault();
+      setAnswer([option.id]);
+      if (s.mode !== 'exam') void submit([option.id]);
+    };
+    window.addEventListener('keydown', press);
+    return () => window.removeEventListener('keydown', press);
+  });
   return (
     <div className="player-layout">
       <header className="player-header">
@@ -466,7 +493,12 @@ function QuestionPlayer({
                           if (s.mode !== 'exam') void submit([o.id]);
                         }}
                       >
-                        <span className="choice-letter">{String.fromCharCode(65 + i)}</span>
+                        <span
+                          className="choice-letter"
+                          title={`${i + 1} 또는 ${String.fromCharCode(65 + i)} 키`}
+                        >
+                          {String.fromCharCode(65 + i)}
+                        </span>
                         <RichText text={o.text} rich={q.rich} className="choice-text" />
                         {correct ? (
                           <CheckCircle2 size={20} />
@@ -648,7 +680,15 @@ function QuestionPlayer({
               {prevButton}
               <span className="muted">
                 <Clock3 size={16} />
-                천천히 생각해도 괜찮아요
+                {q.type === 'multiple_choice' && choices.length > 0 && (
+                  <span className="key-guide">
+                    키보드 <kbd className="key-hint">1</kbd>~
+                    <kbd className="key-hint">{choices.length}</kbd> 로 바로 선택
+                  </span>
+                )}
+                <span className={q.type === 'multiple_choice' ? 'touch-guide' : undefined}>
+                  천천히 생각해도 괜찮아요
+                </span>
               </span>
               <button
                 className="text-link"
