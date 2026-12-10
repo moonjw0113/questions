@@ -5123,6 +5123,20 @@ strong {
     display: inline-block;
   }
 }
+/* 객관식 키 안내: 마우스가 있는 기기에서는 키 안내를, 터치 기기에서는 원래 문구를 보인다. */
+.key-guide {
+  display: none;
+}
+@media (pointer: fine) {
+  .key-guide {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+  }
+  .touch-guide {
+    display: none;
+  }
+}
 
 /* 숫자 직접 입력 */
 .number-input {
